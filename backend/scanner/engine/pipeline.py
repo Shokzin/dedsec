@@ -3,7 +3,7 @@ import shutil
 import tempfile
 from dataclasses import dataclass, field
 from typing import Callable
-from scanner.engine.git_fetcher import GitFetcher
+from scanner.engine.git_fetcher import GitFetcher, RepositoryRejected
 from scanner.engine.pattern_scanner import PatternScanner
 from scanner.engine.ast_analyzer import ASTAnalyzer
 from scanner.engine.scorer import SecurityScorer
@@ -46,6 +46,15 @@ class ScanPipeline:
         fetcher = GitFetcher(tmp_dir, self.max_repo_size_mb)
         repo_path, file_list = fetcher.clone(self.repo_url)
         self.progress(f"Cloned {len(file_list)} files", 20)
+
+        # Sem arquivo analisavel, nao ha nota: um repositorio so com Rust ou C#
+        # nao pode sair com 100 so porque nenhuma regra se aplicou a ele.
+        if not file_list:
+            raise RepositoryRejected(
+                "Unsupported language: no files DedSec can analyze were found. "
+                "Supported: Python, JavaScript, TypeScript, PHP, Ruby, Java, Go, HTML, "
+                ".env and configuration files (YAML, JSON, INI)."
+            )
 
         self.progress("Scanning for secrets and credentials...", 30)
         pattern_findings = PatternScanner().scan(repo_path, file_list)

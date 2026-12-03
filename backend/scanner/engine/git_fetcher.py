@@ -28,16 +28,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from scanner.engine.pattern_scanner import SCANNABLE_EXTENSIONS, _effective_suffix
 from scanner.engine.safe_files import is_regular_file_inside
-
-ALLOWED_EXTENSIONS = {
-    ".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".php",
-    ".rb", ".go", ".cs", ".cpp", ".c", ".h", ".rs",
-    ".env", ".env.example", ".env.local", ".env.production",
-    ".yaml", ".yml", ".json", ".toml", ".ini", ".cfg",
-    ".xml", ".html", ".htm", ".conf", ".htaccess", ".sh", ".bash",
-    ".dockerfile", "dockerfile",
-}
 
 SKIP_DIRS = {
     "node_modules", ".git", "vendor", "dist", "build",
@@ -134,8 +126,7 @@ class GitFetcher:
                 continue
             if path.lstat().st_size > MAX_FILE_SIZE_BYTES:
                 continue
-            suffix = path.suffix.lower() or path.name.lower()
-            if suffix not in ALLOWED_EXTENSIONS:
+            if _effective_suffix(path) not in SCANNABLE_EXTENSIONS:
                 continue
             files.append(str(path.relative_to(root)))
         return files

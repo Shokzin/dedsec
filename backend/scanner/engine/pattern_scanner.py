@@ -19,13 +19,25 @@ SKIP_DIRS = {
     "env", "dist", "build", ".mypy_cache", "coverage",
 }
 
+_EXEMPLO = r'(?!["\']?(?:your|sua|seu|change|example|exemplo|placeholder|xxx|<|\$\{))'
+_NOME_SEGREDO = r'(?:password|passwd|pwd|senha|secret|api_?key|access_?token|auth_?token|private_?key)'
+_SEGREDO = {
+    "title": "Hardcoded Password or Secret", "description": "A credential or secret key is written in the file.",
+    "severity": "critical", "type": "hardcoded_credential", "cwe_id": "CWE-798", "owasp": "A02:2021 — Cryptographic Failures",
+    "recommendation": "Move all secrets to environment variables and rotate this one.",
+}
+
 PATTERNS = [
+    {**_SEGREDO, "extensions": {".env"}, "pattern": re.compile(
+        r'^[ \t]*(?:export[ \t]+)?\w{0,40}' + _NOME_SEGREDO + r'\w{0,40}[ \t]*=[ \t]*' + _EXEMPLO + r'[^\s"\'#]{6,}', re.I | re.M)},
+    {**_SEGREDO, "extensions": {".js", ".ts", ".jsx", ".tsx", ".json", ".yaml", ".yml", ".py"}, "pattern": re.compile(
+        r'["\']?\b\w{0,40}' + _NOME_SEGREDO + r'["\']?\s*:\s*' + _EXEMPLO + r'["\'][^"\'\s]{8,}["\']', re.I)},
 
     # ── SECRETS & CREDENTIALS ──────────────────────────────────────────────────
     {
         "pattern": re.compile(
             r'(?:password|passwd|pwd|secret|api_key|apikey|token|auth_token|access_token)\s*'
-            r'=\s*["\'][^"\']{4,}["\']',
+            r'=\s*(?!["\'](?:your|sua|seu|change|example|exemplo|placeholder|xxx|<))["\'][^"\']{4,}["\']',
             re.IGNORECASE,
         ),
         "title": "Hardcoded Password or Secret",
@@ -87,7 +99,7 @@ PATTERNS = [
     },
     {
         "pattern": re.compile(
-            r'["\']SELECT\s.+FROM\s.+WHERE\s.+["\'\s]*\+|f["\']SELECT\s.+FROM\s.+WHERE\s',
+            r'["\']SELECT\s[^"\'\n]{1,300}["\']\s*\+|f["\']SELECT\s[^"\'\n]{0,300}\{',
             re.IGNORECASE,
         ),
         "title": "SQL Injection — Raw Query Construction",
@@ -97,7 +109,7 @@ PATTERNS = [
         "cwe_id": "CWE-89",
         "owasp": "A03:2021 — Injection",
         "recommendation": "Use parameterized queries: cursor.execute('SELECT ... WHERE id = %s', (id,))",
-        "extensions": {".py", ".js", ".ts", ".php"},
+        "extensions": {".py", ".js", ".ts", ".jsx", ".tsx", ".php"},
     },
     {
         "pattern": re.compile(
@@ -112,7 +124,7 @@ PATTERNS = [
         "cwe_id": "CWE-89",
         "owasp": "A03:2021 — Injection",
         "recommendation": "Use parameterized queries: db.query('SELECT ... WHERE id = ?', [id])",
-        "extensions": {".js", ".ts"},
+        "extensions": {".js", ".ts", ".jsx", ".tsx"},
     },
 
     # ── COMMAND INJECTION ──────────────────────────────────────────────────────
@@ -135,7 +147,7 @@ PATTERNS = [
     },
     {
         "pattern": re.compile(
-            r'os\.system\s*\(\s*(?:f["\']|["\'][^"\']*\+)',
+            r'os\.system\s*\(\s*(?:f["\']|["\'][^"\'\n]*["\']\s*[+%])',
             re.IGNORECASE,
         ),
         "title": "Command Injection via os.system() with Dynamic String",
@@ -188,7 +200,7 @@ PATTERNS = [
         "cwe_id": "CWE-78",
         "owasp": "A03:2021 — Injection",
         "recommendation": "Avoid shell execution with user input. Use execFile with an argument array.",
-        "extensions": {".js", ".ts"},
+        "extensions": {".js", ".ts", ".jsx", ".tsx"},
     },
 
     # ── PATH TRAVERSAL ─────────────────────────────────────────────────────────
@@ -222,7 +234,7 @@ PATTERNS = [
         "cwe_id": "CWE-22",
         "owasp": "A01:2021 — Broken Access Control",
         "recommendation": "Resolve paths with path.resolve() and verify they are within a safe base directory.",
-        "extensions": {".js", ".ts"},
+        "extensions": {".js", ".ts", ".jsx", ".tsx"},
     },
     {
         "pattern": re.compile(r'\.\./|\.\.[/\\]|%2e%2e[/\\%]', re.IGNORECASE),
@@ -238,7 +250,7 @@ PATTERNS = [
 
     # ── XSS ───────────────────────────────────────────────────────────────────
     {
-        "pattern": re.compile(r'\.innerHTML\s*=\s*(?![\'"]\s*[\'"])', re.IGNORECASE),
+        "pattern": re.compile(r'\.innerHTML\s*=(?!=)(?!\s*(?:""|\'\'|DOMPurify\.sanitize\())|dangerouslySetInnerHTML\s*=\s*\{\{\s*__html\s*:(?!\s*DOMPurify\.sanitize\()', re.IGNORECASE),
         "title": "Cross-Site Scripting via innerHTML",
         "description": (
             "Assigning to innerHTML with a non-static value can introduce XSS. "
@@ -287,7 +299,7 @@ PATTERNS = [
         "cwe_id": "CWE-942",
         "owasp": "A05:2021 — Security Misconfiguration",
         "recommendation": "Restrict CORS to specific trusted origins. Never use * for authenticated APIs.",
-        "extensions": {".js", ".ts", ".py"},
+        "extensions": {".js", ".ts", ".jsx", ".tsx", ".py"},
     },
     {
         "pattern": re.compile(
@@ -329,13 +341,13 @@ PATTERNS = [
         "cwe_id": "CWE-200",
         "owasp": "A05:2021 — Security Misconfiguration",
         "recommendation": "Never send process.env in a response. Whitelist only non-sensitive keys.",
-        "extensions": {".js", ".ts"},
+        "extensions": {".js", ".ts", ".jsx", ".tsx"},
     },
 
     # ── LOGIC FLAWS ───────────────────────────────────────────────────────────
     {
         "pattern": re.compile(
-            r'(?:get|find|fetch|query|select)\w*\s*\(\s*(?:request\.|req\.|params\.|input\.|user_)?'
+            r'\b(?!getElement)(?:get|find|fetch|query|select)\w*\s*\(\s*(?:request\.|req\.|params\.|input\.|user_)?'
             r'(?:id|user_id|account_id|object_id|resource_id)\b',
             re.IGNORECASE,
         ),
@@ -344,7 +356,7 @@ PATTERNS = [
             "An object is looked up using an ID that may come from user input "
             "without verifying the requesting user is authorized."
         ),
-        "severity": "high",
+        "severity": "low",
         "type": "access_control",
         "cwe_id": "CWE-639",
         "owasp": "A01:2021 — Broken Access Control",
@@ -366,7 +378,7 @@ PATTERNS = [
         "cwe_id": "CWE-915",
         "owasp": "A01:2021 — Broken Access Control",
         "recommendation": "Explicitly whitelist allowed fields. Never assign req.body directly to a model.",
-        "extensions": {".js", ".ts"},
+        "extensions": {".js", ".ts", ".jsx", ".tsx"},
     },
     {
         "pattern": re.compile(r'(?:\.\.\.req\.body|spread\s*\(\s*req\.body)', re.IGNORECASE),
@@ -377,7 +389,7 @@ PATTERNS = [
         "cwe_id": "CWE-915",
         "owasp": "A01:2021 — Broken Access Control",
         "recommendation": "Destructure only explicitly allowed fields from req.body.",
-        "extensions": {".js", ".ts"},
+        "extensions": {".js", ".ts", ".jsx", ".tsx"},
     },
     {
         "pattern": re.compile(
@@ -412,7 +424,7 @@ PATTERNS = [
         "cwe_id": "CWE-95",
         "owasp": "A03:2021 — Injection",
         "recommendation": "Remove eval(). Use json.loads() for data parsing or explicit function calls.",
-        "extensions": {".py", ".js", ".ts"},
+        "extensions": {".js", ".ts", ".jsx", ".tsx"},
     },
     {
         "pattern": re.compile(r'\bexec\s*\(\s*(?!subprocess)', re.IGNORECASE),
@@ -423,7 +435,7 @@ PATTERNS = [
         "cwe_id": "CWE-95",
         "owasp": "A03:2021 — Injection",
         "recommendation": "Avoid exec() entirely. Refactor to use explicit functions.",
-        "extensions": {".py"},
+        "extensions": set(),
     },
     {
         "pattern": re.compile(r'pickle\.(?:loads?|Unpickler)\s*\(', re.IGNORECASE),
@@ -451,7 +463,7 @@ PATTERNS = [
         "cwe_id": "CWE-502",
         "owasp": "A08:2021 — Software and Data Integrity Failures",
         "recommendation": "Use yaml.safe_load() instead of yaml.load().",
-        "extensions": {".py"},
+        "extensions": set(),
     },
     {
         "pattern": re.compile(r'hashlib\.(?:md5|sha1)\s*\(', re.IGNORECASE),
@@ -492,6 +504,14 @@ def _effective_suffix(path: Path) -> str:
     if name == ".env" or name.startswith(".env."):
         return ".env"
     return path.suffix.lower()
+
+
+_VALOR = re.compile(r'(=|:)(\s*["\']?)([^\s"\',;)]{3})[^\s"\',;)]+')
+
+
+def _esconder(trecho: str) -> str:
+    """Mostra só o começo do valor, para o relatório não virar mais um lugar com a senha."""
+    return _VALOR.sub(r'\1\2\3********', trecho)
 
 
 class PatternScanner:
@@ -616,7 +636,7 @@ class PatternScanner:
                     file_path=file_path,
                     line_start=line_start,
                     line_end=line_end,
-                    code_snippet=code_snippet,
+                    code_snippet=_esconder(code_snippet) if rule["type"] == "hardcoded_credential" else code_snippet,
                     recommendation=rule["recommendation"],
                     cwe_id=rule.get("cwe_id"),
                     owasp_category=rule.get("owasp"),

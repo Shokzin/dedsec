@@ -1,8 +1,12 @@
 import ast
+import re
 import uuid
 from pathlib import Path
 from scanner.engine.finding import Finding
 from scanner.engine.safe_files import is_regular_file_inside
+
+
+_AUTH_RE = re.compile(r"(?:Depends|Security)\(\s*\w*(?:user|auth|login|token|admin)|login_required|current_user", re.I)
 
 
 class ASTAnalyzer:
@@ -67,6 +71,9 @@ class VulnVisitor(ast.NodeVisitor):
         self._check_missing_auth_decorator(node)
         self.generic_visit(node)
 
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self.visit_FunctionDef(node)
+
     def _check_pickle(self, node: ast.Call) -> None:
         if self._is_call(node, "pickle", "loads"):
             self._add(
@@ -82,7 +89,7 @@ class VulnVisitor(ast.NodeVisitor):
         if self._is_call(node, "yaml", "load"):
             args = node.args + [kw.value for kw in node.keywords]
             has_safe_loader = any(
-                isinstance(a, ast.Attribute) and "SafeLoader" in ast.unparse(a)
+                isinstance(a, (ast.Attribute, ast.Name)) and ast.unparse(a).endswith("SafeLoader")
                 for a in args
             )
             if not has_safe_loader:
@@ -145,15 +152,20 @@ class VulnVisitor(ast.NodeVisitor):
     def _check_missing_auth_decorator(self, node: ast.FunctionDef) -> None:
         decorator_names = [ast.unparse(d) for d in node.decorator_list]
         is_route = any(
-            any(m in d for m in ["get", "post", "put", "delete", "patch"])
-            for d in decorator_names
+            isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
+            and d.func.attr in {"get", "post", "put", "delete", "patch"}
+            and ast.unparse(d.func.value) != "mock"
+            for d in node.decorator_list
         )
         if not is_route:
             return
         has_id_param = any(
             arg.arg in ("user_id", "account_id", "id") for arg in node.args.args
         )
-        has_auth = any("Depends" in d or "current_user" in d for d in decorator_names)
+        a = node.args
+        params = [*a.defaults, *a.kw_defaults, *(p.annotation for p in [*a.posonlyargs, *a.args, *a.kwonlyargs])]
+        trechos = decorator_names + [ast.unparse(p) for p in params if p is not None]
+        has_auth = any(_AUTH_RE.search(t) for t in trechos)
         if has_id_param and not has_auth:
             self._add(
                 node,
